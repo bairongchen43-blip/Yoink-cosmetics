@@ -9,15 +9,77 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip Mod Project
-        run: unzip -o MoreCosmetics-26.4-FINAL.zip
+      - name: Unzip & Patch for Unobfuscated 26.4
+        run: |
+          unzip -o MoreCosmetics-26.4-FINAL.zip
+          cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2G
+          org.gradle.parallel=true
+          minecraft_version=26.4
+          loader_version=0.20.1
+          loom_version=1.19.7
+          mod_version=3.1.0
+          maven_group=com.yoink.cosmetics
+          archives_base_name=more-cosmetics-ultimate
+          fabric_version=0.169.2+26.4
+          EOF
+          cat << 'EOF' > build.gradle
+          plugins {
+              id 'net.fabricmc.fabric-loom' version "${loom_version}"
+              id 'maven-publish'
+          }
+
+          version = project.mod_version
+          group = project.maven_group
+
+          base {
+              archivesName = project.archives_base_name
+          }
+
+          repositories {
+              mavenCentral()
+          }
+
+          loom {
+              splitEnvironmentSourceSets()
+              mods {
+                  "morecosmetics" {
+                      sourceSet sourceSets.main
+                      sourceSet sourceSets.client
+                  }
+              }
+          }
+
+          dependencies {
+              minecraft "com.mojang:minecraft:${project.minecraft_version}"
+              implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+              implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+          }
+
+          processResources {
+              inputs.property "version", project.version
+              filesMatching("fabric.mod.json") {
+                  expand "version": project.version
+              }
+          }
+
+          tasks.withType(JavaCompile).configureEach {
+              it.options.release = 25
+          }
+
+          java {
+              withSourcesJar()
+              sourceCompatibility = JavaVersion.VERSION_25
+              targetCompatibility = JavaVersion.VERSION_25
+          }
+          EOF
       - uses: actions/setup-java@v4
         with:
           java-version: '25'
           distribution: 'temurin'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.8.0'
+          gradle-version: '9.8.2'
       - run: gradle build
       - uses: actions/upload-artifact@v4
         with:
